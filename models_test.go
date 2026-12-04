@@ -13,8 +13,8 @@ func TestProductStructure(t *testing.T) {
 		UnitPrice:                 0.55,
 		QuantityAvailable:         1000,
 		ProductStatus: ProductStatus{
-			Id:   0,
-			Text: "Active",
+			Id:     0,
+			Status: "Active",
 		},
 		Description: Description{
 			ProductDescription: "Op Amp General Purpose",
@@ -192,6 +192,137 @@ func TestProductDetailsResponse(t *testing.T) {
 	}
 	if resp.SearchLocaleUsed.Site != "US" {
 		t.Error("locale mismatch")
+	}
+}
+
+// productDetailsV4Fixture is a ProductDetails response in the shape of the
+// Product Information v4 API. The product is obsolete, so the API does not
+// send QuantityAvailable.
+const productDetailsV4Fixture = `{
+	"Product": {
+		"Description": {
+			"ProductDescription": "IC OPAMP JFET 2 CIRCUIT 8DIP",
+			"DetailedDescription": "J-FET Amplifier 2 Circuit 8-PDIP"
+		},
+		"Manufacturer": {"Id": 296, "Name": "Texas Instruments"},
+		"ManufacturerProductNumber": "TL072ACP",
+		"UnitPrice": 0,
+		"ProductUrl": "https://www.digikey.ch/de/products/detail/texas-instruments/TL072ACP/277540",
+		"DatasheetUrl": "https://www.ti.com/lit/ds/symlink/tl072.pdf",
+		"PhotoUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/images/1880/296-8-DIP.jpg",
+		"ProductVariations": [],
+		"ProductStatus": {"Id": 4, "Status": "Obsolete"},
+		"BackOrderNotAllowed": true,
+		"NormallyStocking": false,
+		"Discontinued": true,
+		"EndOfLife": true,
+		"Ncnr": false,
+		"PrimaryVideoUrl": "",
+		"Parameters": [],
+		"BaseProductNumber": {"Id": 2010, "Name": "TL072"},
+		"Category": {"CategoryId": 32, "ParentId": 2, "Name": "Instrumentation, Op Amps, Buffer Amps"},
+		"DateLastBuyChance": "2024-06-30T00:00:00Z",
+		"ManufacturerLeadWeeks": "18",
+		"ManufacturerPublicQuantity": 2500,
+		"Series": {"Id": 1, "Name": "-"},
+		"ShippingInfo": "",
+		"Classifications": {
+			"ReachStatus": "REACH Unaffected",
+			"RohsStatus": "ROHS3 Compliant",
+			"MoistureSensitivityLevel": "1  (Unlimited)",
+			"ExportControlClassNumber": "EAR99",
+			"HtsusCode": "8542.33.0001"
+		},
+		"OtherNames": ["296-1777-5-ND"]
+	},
+	"SearchLocaleUsed": {"Site": "CH", "Language": "de", "Currency": "CHF"},
+	"AccountIdUsed": 0,
+	"CustomerIdUsed": 0
+}`
+
+// checkLifecycleFields checks the status and lifecycle fields of the product
+// in productDetailsV4Fixture.
+func checkLifecycleFields(t *testing.T, p Product) {
+	t.Helper()
+	if p.ProductStatus.Id != 4 {
+		t.Errorf("expected ProductStatus.Id 4, got %d", p.ProductStatus.Id)
+	}
+	if p.ProductStatus.Status != "Obsolete" {
+		t.Errorf("expected ProductStatus.Status Obsolete, got %q", p.ProductStatus.Status)
+	}
+	if !p.Discontinued {
+		t.Error("expected Discontinued true")
+	}
+	if !p.EndOfLife {
+		t.Error("expected EndOfLife true")
+	}
+	if p.NormallyStocking {
+		t.Error("expected NormallyStocking false")
+	}
+	if p.ManufacturerLeadWeeks != "18" {
+		t.Errorf("expected ManufacturerLeadWeeks 18, got %q", p.ManufacturerLeadWeeks)
+	}
+	if p.ManufacturerPublicQuantity != 2500 {
+		t.Errorf("expected ManufacturerPublicQuantity 2500, got %d", p.ManufacturerPublicQuantity)
+	}
+	if p.BaseProductNumber.ID != 2010 || p.BaseProductNumber.Name != "TL072" {
+		t.Errorf("expected BaseProductNumber {2010 TL072}, got %+v", p.BaseProductNumber)
+	}
+	if p.QuantityAvailable != 0 {
+		t.Errorf("expected QuantityAvailable 0 when the API does not send it, got %d", p.QuantityAvailable)
+	}
+	if p.DateLastBuyChance != "2024-06-30T00:00:00Z" {
+		t.Errorf("expected DateLastBuyChance 2024-06-30T00:00:00Z, got %q", p.DateLastBuyChance)
+	}
+}
+
+// TestProductDetailsResponseV4JSON tests that the status and lifecycle
+// fields of a v4 ProductDetails response decode into Product.
+func TestProductDetailsResponseV4JSON(t *testing.T) {
+	var resp ProductDetailsResponse
+	if err := json.Unmarshal([]byte(productDetailsV4Fixture), &resp); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	checkLifecycleFields(t, resp.Product)
+	if resp.Product.ManufacturerProductNumber != "TL072ACP" {
+		t.Errorf("expected ManufacturerProductNumber TL072ACP, got %q", resp.Product.ManufacturerProductNumber)
+	}
+	if resp.SearchLocaleUsed.Currency != "CHF" {
+		t.Errorf("expected currency CHF, got %q", resp.SearchLocaleUsed.Currency)
+	}
+}
+
+// TestProductDetailsResponseV4JSONRoundTrip tests that the status and
+// lifecycle fields stay the same after marshal and unmarshal. The response
+// cache stores responses in this way.
+func TestProductDetailsResponseV4JSONRoundTrip(t *testing.T) {
+	var resp ProductDetailsResponse
+	if err := json.Unmarshal([]byte(productDetailsV4Fixture), &resp); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	data, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	var decoded ProductDetailsResponse
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	checkLifecycleFields(t, decoded.Product)
+}
+
+// TestProductStatusJSON tests that ProductStatus reads the Status field
+// that the v4 API sends.
+func TestProductStatusJSON(t *testing.T) {
+	var ps ProductStatus
+	if err := json.Unmarshal([]byte(`{"Id":0,"Status":"Active"}`), &ps); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if ps.Id != 0 {
+		t.Errorf("expected Id 0, got %d", ps.Id)
+	}
+	if ps.Status != "Active" {
+		t.Errorf("expected Status Active, got %q", ps.Status)
 	}
 }
 

@@ -33,12 +33,39 @@ type Product struct {
 	MediaLinks                []MediaLink        `json:"MediaLinks"`
 	Series                    Series             `json:"Series"`
 	Classifications           Classifications    `json:"Classifications"`
+
+	// Discontinued is true when Digi-Key no longer sells the product.
+	Discontinued bool `json:"Discontinued"`
+	// EndOfLife is true when the manufacturer no longer makes the product.
+	EndOfLife bool `json:"EndOfLife"`
+	// NormallyStocking is true when Digi-Key normally keeps the product in stock.
+	NormallyStocking bool `json:"NormallyStocking"`
+	// ManufacturerLeadWeeks is the lead time of the manufacturer in weeks.
+	// The API sends it as a string, for example "18".
+	ManufacturerLeadWeeks string `json:"ManufacturerLeadWeeks"`
+	// ManufacturerPublicQuantity is the stock that the manufacturer publishes.
+	ManufacturerPublicQuantity int `json:"ManufacturerPublicQuantity"`
+	// BaseProductNumber is the base product of the part, for example "TL072".
+	BaseProductNumber BaseProduct `json:"BaseProductNumber"`
 }
 
 // ProductStatus represents product status information.
+// The Product Information v4 API sends it as {"Id":0,"Status":"Active"}.
 type ProductStatus struct {
-	Id   int    `json:"Id"`
+	Id int `json:"Id"`
+	// Status is the status text, for example "Active", "Obsolete" or
+	// "Not For New Designs".
+	Status string `json:"Status"`
+	// Text is always empty, because the v4 API does not send this field.
+	//
+	// Deprecated: Use Status.
 	Text string `json:"Text"`
+}
+
+// BaseProduct represents the base product of a part.
+type BaseProduct struct {
+	ID   int    `json:"Id"`
+	Name string `json:"Name"`
 }
 
 // ProductVariation represents a product packaging variation.

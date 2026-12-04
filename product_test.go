@@ -45,6 +45,37 @@ func TestProductDetailsWithCache(t *testing.T) {
 	}
 }
 
+func TestProductDetailsV4StatusAndLifecycle(t *testing.T) {
+	requests := 0
+	server := newMockServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.URL.Path != "/products/v4/search/296-1777-5-ND/productdetails" {
+			t.Errorf("expected path /products/v4/search/296-1777-5-ND/productdetails, got %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(productDetailsV4Fixture))
+	})
+	defer server.Close()
+
+	client := newMockClient(t, server)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// The first call gets the response from the server. The second call gets
+	// the response from the cache.
+	for i := 0; i < 2; i++ {
+		result, err := client.Product.Details(ctx, "296-1777-5-ND")
+		if err != nil {
+			t.Fatalf("call %d: unexpected error: %v", i+1, err)
+		}
+		checkLifecycleFields(t, result.Product)
+	}
+	if requests != 1 {
+		t.Errorf("expected 1 server request, got %d", requests)
+	}
+}
+
 // --- Associations tests ---
 
 func TestAssociations(t *testing.T) {
